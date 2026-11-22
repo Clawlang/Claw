@@ -1,0 +1,104 @@
+# std module for formatting data
+import build;
+
+const DefaultAllocator = build.target.DefaultAllocator;
+
+# Comptime builder to format strings
+pub comptime fn FmtBuilder(comptime str: u8[], T: type, allocator: alias = DefaultAllocator) type {
+  type FmtField = union {
+    comp: u8[], //comptime known string
+    run: usize, //runtime data
+  }
+
+  var data: std.data.ArrayList(FmtField) = .init(allocator: allocator);
+  var arg_idx: usize = 0;
+  var str_start: usize = 0;
+
+  while(var i = usize{0} < str.len) : {i += 1} {
+    const char = str[i];
+    switch(char) {
+      '%': {
+        try data.append({ .comp = str[str_start..i] });
+
+        i += 1;
+        if(i >= str.len) throw error{ .msg = "Format Error", .detail = "Format specifier '%' found in last index." };
+        const f = str[i];
+
+        switch(f) {
+          's': {
+            if(arg_idx >= T.fields.len) throw error{ .msg = "Format Error", .detail = "Too few fields in argument type." };
+            if(T.fields[arg_idx] is u8[]) {
+              try data.append({ .run = arg_idx });
+              arg_idx += 1;
+            } else throw error{ .msg = "Format Error", .detail = formatString("Index: %d -> Type does not conform to u8[]", { arg_idx }) };
+          },
+          'd': {
+            if(arg_idx >= T.fields.len) throw error{ .msg = "Format Error", .detail = "Too few fields in argument type." };
+            if(T.fields[arg_idx] is int or T.fields[arg_idx] is float) {
+              try data.append({ .run = arg_idx });
+              arg_idx += 1;
+            } else throw error{ .msg = "Format Error", .detail = formatString("Index: %d -> Type does not conform to any number type", { arg_idx }) };
+          },
+          '?': {
+            try data.append({ .run = arg_idx });
+            arg_idx += 1;
+          },
+          '%': {
+            try data.append({ .comp = "%" });
+          },
+        };
+
+        str_start = i + 1;
+      },
+      else: {
+        continue;
+      },
+    };
+  }
+
+  if (str_start < str.len) {
+    try data.append({ .comp = str[str_start..str.len] });
+  }
+
+  return struct {
+    allocator = allocator,
+    segments = FmtField[]{ .ptr = data.ptr, .len = data.len },
+
+    # Format the string with the given arguments.
+    pub fn |self| fmt(args: T) u8[] {
+      var str: std.str.String = .init("", self.allocator);
+
+      for(self.segments) |seg| {
+        switch(seg) {
+          comp: |string| {
+            try str.append(string);
+          },
+          run: |index| {
+            try str.append(parse(args.[index]));
+          },
+        };
+      }
+
+      return str;
+    }
+  };
+}
+
+# Parses supported types to a string.
+# Supports aliases of: u8[], int, float
+pub fn parse(arg: any) u8[] {
+  if(arg is u8[]) |str| {
+    return str;
+  } else if(arg is int) |i| {
+    return try parseInt(i);
+  } else if(arg is float) |f| {
+    return try parseFloat(f);
+  } else throw error{ .msg = "Format Error", .detail = formatString("%s cannot be parsed.", { arg.type.name }) };
+}
+
+# Formats a compile time string with given args.
+pub fn formatString(comptime str: u8[], args: any = {}, allocator: alias = DefaultAllocator) u8[] {
+  const builder = FmtBuilder(str, args.type, allocator);
+
+  return try builder.fmt(args);
+}

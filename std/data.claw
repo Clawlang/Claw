@@ -2,6 +2,8 @@
 
 import build;
 
+const DefaultAllocator = build.target.DefaultAllocator;
+
 # Generic Arraylist type.
 # Alias of `T[]` but is dynamically resizable.
 pub comptime fn Arraylist(T: type) type {
@@ -12,7 +14,7 @@ pub comptime fn Arraylist(T: type) type {
     # Initializes a new Arraylist.
     # Optionally takes an initial capacity and/or an allocator.
     # @throws `std.error.outOfMemory` error.
-    pub fn init(capacity: usize = 4, allocator: alias = build.target.DefaultAllocator) Arraylist(T) {
+    pub fn init(capacity: usize = 4, allocator: alias = DefaultAllocator) Arraylist(T) {
       var ret: Arraylist(T) = {
         .allocator = allocator,
         .len = 0,

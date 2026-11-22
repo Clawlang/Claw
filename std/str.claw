@@ -4,16 +4,18 @@
 
 import build;
 
+const DefaultAllocator = build.target.DefaultAllocator;
+
 # alias type of u8[], stores an allocator to make
 # changes seamlessly
 type String = alias u8[] {
-  allocator: std.mem.Allocator,
+  allocator: alias std.mem.Allocator,
 
   # Initializes a string instance.
   # Must be passed a starting value.
   # Can optionally be passed an allocator type.
   # @throws `std.error.outOfMemory` error.
-  fn init(value: u8[], allocator: alias std.mem.Allocator = build.target.DefaultAllocator) String {
+  fn init(value: u8[], allocator: alias = DefaultAllocator) String {
     var ret = String{ .allocator = allocator, .len = value.len };
     var copy = try allocator.alloc(u8, value.len);
     errdefer allocator.free(copy);
