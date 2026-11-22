@@ -125,11 +125,11 @@ pub const Lexer = struct {
         }
     }
 
-    fn isNumeric(char: u8) bool {
+    inline fn isNumeric(char: u8) bool {
         return char >= '0' and char <= '9';
     }
 
-    fn isIdentifierValid(char: u8) bool {
+    inline fn isIdentifierValid(char: u8) bool {
         return (char >= 'A' and char <= 'Z') or (char >= 'a' and char <= 'z') or char == '_';
     }
 };

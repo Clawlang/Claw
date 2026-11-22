@@ -9,11 +9,11 @@ pub const Error = struct {
     /// Error detail
     detail: []const u8 = "",
     /// File content buffer
-    source: []const u8,
+    source: ?[]const u8 = null,
     /// Line the error is on
-    line: usize,
+    line: ?usize = null,
     /// Can be any index within the error line
-    loc: usize,
+    loc: ?usize = null,
 
     /// Optionally used to show detailed token specific error highlighting. (preferred)
     lexeme: ?[]const u8 = null,
@@ -27,33 +27,51 @@ pub fn throw(err: Error) void {
 
     var idx = err.loc;
     var s = err.loc;
-    while (idx > 0) {
-        idx -= 1;
-        if (!isWhitespace(err.source[idx])) s = idx;
+    if (idx != null and err.source != null) while (idx.? > 0) {
+        idx.? -= 1;
+        if (!isWhitespace(err.source.?[idx.?])) s = idx.?;
 
-        if (err.source[idx] == '\n') {
-            line_start = s;
+        if (err.source.?[idx.?] == '\n') {
+            line_start = s.?;
             break;
         }
-    }
-    const col_offset = line_start - idx;
+    };
+    const col_offset = if (idx) |i| line_start - i else 0;
 
     const line_end = blk: {
-        for (err.source[line_start..], line_start..) |ch, i| {
-            if (ch == '\n') break :blk i;
+        if (err.source) |src| {
+            for (src[line_start..], line_start..) |ch, i| {
+                if (ch == '\n') break :blk i;
+            }
+            break :blk src.len;
+        } else {
+            break :blk 0;
         }
-        break :blk err.source.len;
     };
 
     std.debug.print("\x1b[1m\x1b[91m", .{}); //bold red coloring
-    std.debug.print("Syntax error on line {d} -> {s}:\n", .{ err.line, err.msg });
+    const delimit = if(err.detail.len > 0) ":" else "";
+    if (err.line) |l| {
+        std.debug.print("Error on line {d} -> {s}{s}\n", .{ l, err.msg, delimit });
+    } else {
+        std.debug.print("Error -> {s}{s}\n", .{err.msg, delimit});
+    }
 
-    std.debug.print("{s}\n", .{err.detail});
+    if(err.detail.len > 0) {
+        std.debug.print("{s}\n", .{err.detail});
+    }
+
+    if (err.source) |_| {} else { //exit early
+        //reset
+        std.debug.print("\x1b[0m\n", .{});
+        //exit
+        std.process.exit(1);
+    }
 
     std.debug.print("\x1b[0m", .{}); //reset
-    std.debug.print("   {s}\n", .{err.source[line_start..line_end]});
+    std.debug.print("   {s}\n", .{err.source.?[line_start..line_end]});
 
-    const line_start_ptr = err.source.ptr + line_start;
+    const line_start_ptr = err.source.?.ptr + line_start;
     const token_offset = if (err.lexeme) |lex| lex.ptr - line_start_ptr else 0;
 
     const token_len = blk: {

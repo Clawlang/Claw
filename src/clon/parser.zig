@@ -2,7 +2,30 @@ const std = @import("std");
 const lex = @import("lexer.zig");
 const err = @import("../err.zig");
 
-pub const ClonObject = std.ArrayList(ClonField);
+pub const ClonObject = struct {
+    items: std.ArrayList(ClonField),
+
+    pub fn get(self: *ClonObject, index: usize) ClonField {
+        return self.items.items[index];
+    }
+
+    pub fn find(self: *ClonObject, key: []const u8) ?ClonField {
+        for (self.items.items) |item| {
+            if (std.mem.eql(u8, item, key)) return item;
+        }
+
+        return null;
+    }
+
+    pub fn contains(self: *ClonObject, key: []const u8) bool {
+        for (self.items.items) |item| {
+            if (std.mem.eql(u8, item, key)) return true;
+        }
+
+        return false;
+    }
+};
+
 pub const ClonArray = std.ArrayList(ClonValue);
 
 pub const Error = error{
@@ -205,9 +228,9 @@ pub const Parser = struct {
     }
 };
 
-pub fn parse(clon: []u8, allocator: std.mem.Allocator) !ClonValue {
+pub fn parse(clon: []u8, allocator: std.mem.Allocator) !ClonObject {
     var parser = try Parser.init(clon, allocator);
-    return try parser.parseValue();
+    return try parser.parseObject();
 }
 
 pub fn getTokenLabel(tag: lex.Token.Tag) []const u8 {

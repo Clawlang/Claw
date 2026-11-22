@@ -1,5 +1,6 @@
 const std = @import("std");
 const clap = @import("clap");
+const err = @import("err.zig");
 
 // Compiler imports
 const lexer = @import("compile/lexer.zig");
@@ -21,7 +22,7 @@ pub fn main(init: std.process.Init) !u8 {
         \\    --direct              Point directly to a .claw file.
         \\    --clawc               Enable the c compiler and link libc. 
         \\    --clawcpp             Enable the c++ compiler and link libcpp.
-        \\<FILE>                    The input .clon build file.
+        \\<FILE>                    The input .clon project file.
     );
 
     const parser = .{
@@ -46,8 +47,8 @@ pub fn main(init: std.process.Init) !u8 {
     var res = clap.parse(clap.Help, &params, parser, init.minimal.args, .{
         .diagnostic = &diag,
         .allocator = init.gpa,
-    }) catch |err| {
-        try diag.reportToFile(io, .stderr(), err);
+    }) catch |e| {
+        try diag.reportToFile(io, .stderr(), e);
         return 1;
     };
     defer res.deinit();
@@ -74,16 +75,16 @@ pub fn main(init: std.process.Init) !u8 {
     }
 
     const srcPath = res.positionals[0] orelse {
-        throw("No target file provided.");
+        err.throw(.{ .msg = "No target file provided." });
         return 1;
     };
 
-    var file = std.Io.Dir.cwd().openFile(io, srcPath, .{}) catch |err| switch (err) {
+    var file = std.Io.Dir.cwd().openFile(io, srcPath, .{}) catch |e| switch (e) {
         std.Io.File.OpenError.FileNotFound => {
-            throw("Provided target file does not exist.");
+            err.throw(.{ .msg = "Provided target file does not exist." });
             return 1;
         },
-        else => return err,
+        else => return e,
     };
     defer file.close(io);
 
@@ -101,7 +102,32 @@ pub fn main(init: std.process.Init) !u8 {
         _ = try file.readPositionalAll(init.io, buf, 0);
 
         const b = try clon.parse(buf, allocator);
-        clon.print(b);
+        if (b.find("sources")) |sources| {
+            switch (sources.value) {
+                .array => |arr| {
+                    for (arr.items) |s| {
+                        switch (s) {
+                            .string => {
+                                //unimplemented
+                            },
+                            else => err.throw(.{
+                                .msg = "Invalid Project Clon",
+                                .detail = "'sources' field contains non-string element.",
+                            }),
+                        }
+                    }
+                },
+                else => err.throw(.{
+                    .msg = "Invalid Project Clon",
+                    .detail = "'sources' field is not an array.",
+                }),
+            }
+        } else {
+            err.throw(.{
+                .msg = "Invalid Project Clon",
+                .detail = "Project clon must contain 'sources' field.",
+            });
+        }
     }
 
     std.debug.print("Compilation Complete!\n", .{});
@@ -123,14 +149,4 @@ pub fn compile(init: std.process.Init, sources: *std.ArrayList([]const u8)) !voi
         _ = try file.readPositionalAll(init.io, buf, 0);
         _ = allocator;
     }
-}
-
-pub fn throw(err: []const u8) void {
-    std.debug.print("\x1b[1m\x1b[91m", .{}); //bold red coloring
-    std.debug.print("Error: ", .{});
-
-    std.debug.print("\x1b[0m", .{}); //reset
-    std.debug.print("{s}\n", .{err});
-
-    std.process.exit(1);
 }
