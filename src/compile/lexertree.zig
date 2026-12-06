@@ -6,7 +6,7 @@ const BUILDER: LexerTreeBuilder = blk: {
     var builder = LexerTreeBuilder{};
 
     for(@typeInfo(lexer.Token.Tag).@"enum".field_names) |name| {
-        if(!std.mem.startsWith(u8, name, "kw_")) break;
+        if(!std.mem.startsWith(u8, name, "kw_")) continue;
         
         //start from index 3 to ignore leading kw_
         builder.addKeyword(name[3..], @field(lexer.Token.Tag, name));
@@ -21,7 +21,7 @@ pub const LexerTree = struct {
     nodes: []const LexerNode,
 
     pub fn getKeyword(self: LexerTree, key: []const u8) lexer.Error!lexer.Token.Tag {
-        var idx: u32 = 0;
+        var idx: u16 = 0;
 
         for (key) |char| {
             const next_idx = self.nodes[idx].children[char];

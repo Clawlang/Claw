@@ -28,6 +28,7 @@ pub const Token = struct {
         literal_float,
         literal_char,
         literal_string,
+        literal_bool,
 
         //keywords
         kw_fn,
@@ -55,6 +56,8 @@ pub const Token = struct {
         kw_pub,
         kw_import,
         kw_override,
+        kw_and,
+        kw_or,
 
         //punctuation
         paren_l, // (
@@ -96,9 +99,10 @@ pub const Token = struct {
             return switch (self) {
                 .eof => "End Of File",
                 .identifier => "Identifier",
-                .literal_integer => "Number Literal",
+                .literal_integer => "Integer Literal",
                 .literal_char => "Char Literal",
                 .literal_string => "String Literal",
+                .literal_bool => "Boolean Literal",
                 .kw_fn => "fn",
                 .kw_type => "type",
                 .kw_enum => "enum",
@@ -124,6 +128,8 @@ pub const Token = struct {
                 .kw_pub => "pub",
                 .kw_import => "import",
                 .kw_override => "override",
+                .kw_and => "and",
+                .kw_or => "or",
                 .paren_l => "(",
                 .paren_r => ")",
                 .brace_l => "{",
@@ -345,7 +351,7 @@ pub const Lexer = struct {
                 var lexeme: []u8 = undefined;
 
                 if (self.index == self.source.len) {
-                    lexeme = self.source[lit_start..self.index];
+                    return Token{ .tag = .invalid, .lexeme = lexeme, .line = start_line, .col = start_col };
                 } else {
                     lexeme = self.source[lit_start .. self.index + 1]; //include closing quote
                 }
@@ -377,7 +383,7 @@ pub const Lexer = struct {
                 var lexeme: []u8 = undefined;
 
                 if (self.index == self.source.len) {
-                    lexeme = self.source[lit_start..self.index];
+                    return Token{ .tag = .invalid, .lexeme = lexeme, .line = start_line, .col = start_col };
                 } else {
                     lexeme = self.source[lit_start .. self.index + 1]; //include closing quote
                 }
@@ -406,7 +412,7 @@ pub const Lexer = struct {
                     return Token{ .tag = .literal_int, .lexeme = lexeme, .line = start_line, .col = start_col };
                 }
             },
-            'A'...'Z', 'a'...'z', '_' => { //identifier or keyword
+            'A'...'Z', 'a'...'z', '_' => { //identifier, keyword or boolean literal
                 const lit_start = self.index;
                 while (self.index < self.source.len and isIdentifierValid(self.source[self.index])) {
                     self.advance();
@@ -417,6 +423,10 @@ pub const Lexer = struct {
                     //identifier fallback if lexeme is not valid keyword
                     return Token{ .tag = .identifier, .lexeme = lexeme, .line = start_line, .col = start_col };
                 };
+
+                if (std.mem.eql(u8, lexeme, "true") or std.mem.eql(u8, lexeme, "false")) {
+                    return Token{ .tag = .literal_bool, .lexeme = lexeme, .line = start_line, .col = start_col };
+                }
 
                 return Token{ .tag = tag, .lexeme = lexeme, .line = start_line, .col = start_col };
             },
