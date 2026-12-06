@@ -11,7 +11,7 @@ pub const ClonObject = struct {
 
     pub fn find(self: *ClonObject, key: []const u8) ?ClonField {
         for (self.items.items) |item| {
-            if (std.mem.eql(u8, item, key)) return item;
+            if (std.mem.eql(u8, item.key, key)) return item;
         }
 
         return null;
@@ -19,7 +19,7 @@ pub const ClonObject = struct {
 
     pub fn contains(self: *ClonObject, key: []const u8) bool {
         for (self.items.items) |item| {
-            if (std.mem.eql(u8, item, key)) return true;
+            if (std.mem.eql(u8, item.key, key)) return true;
         }
 
         return false;
@@ -105,8 +105,8 @@ pub const Parser = struct {
 
     fn parseObject(self: *Parser) Error!ClonObject {
         try self.expect(.brace_l);
-        var obj = ClonObject.empty;
-        errdefer obj.deinit(self.allocator);
+        var obj = ClonObject{ .items = .empty };
+        errdefer obj.items.deinit(self.allocator);
 
         while (self.current.tag != .brace_r and self.current.tag != .eof) {
             try self.expect(.dot); //expect leading dot on fields
@@ -115,7 +115,7 @@ pub const Parser = struct {
             try self.expect(.equals);
 
             const val = try self.parseValue();
-            try obj.append(self.allocator, ClonField{ .key = identity, .value = val });
+            try obj.items.append(self.allocator, ClonField{ .key = identity, .value = val });
 
             if (self.current.tag != .comma) {
                 break;

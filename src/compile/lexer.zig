@@ -37,10 +37,7 @@ pub const Token = struct {
         kw_alias,
         kw_opaque,
         kw_var,
-        kw_const,
-        kw_event,
-        kw_do,
-        kw_on,
+        kw_mut,
         kw_if,
         kw_switch,
         kw_while,
@@ -57,6 +54,7 @@ pub const Token = struct {
         kw_as,
         kw_pub,
         kw_import,
+        kw_override,
 
         //punctuation
         paren_l, // (
@@ -78,24 +76,21 @@ pub const Token = struct {
         plus, // +
         minus, // -
         divide, // /
+        mod, // %
         less, // <
         greater, // >
         less_or_equal, // <=
         greater_or_equal, // >=
         equals, // ==
         not_equals, // !=
-        reference, // & (can also mean bitwise and)
+        reference, // &
         optional, // ?
         range, // ..
-        arrow, // =>
         plus_assign, // +=
         minus_assign, // -=
         multiply_assign, // *=
         divide_assign, // /=
-        bitwise_xor, // ^
-        bitwise_not, // ~
-        shift_left, // <<
-        shift_right, // >>
+        mod_assign, // %=
 
         pub fn getLabel(self: Tag) []const u8 {
             return switch (self) {
@@ -111,10 +106,7 @@ pub const Token = struct {
                 .kw_alias => "alias",
                 .kw_opaque => "opaque",
                 .kw_var => "var",
-                .kw_const => "const",
-                .kw_event => "event",
-                .kw_do => "do",
-                .kw_on => "on",
+                .kw_mut => "mut",
                 .kw_if => "if",
                 .kw_switch => "switch",
                 .kw_while => "while",
@@ -131,6 +123,7 @@ pub const Token = struct {
                 .kw_as => "as",
                 .kw_pub => "pub",
                 .kw_import => "import",
+                .kw_override => "override",
                 .paren_l => "(",
                 .paren_r => ")",
                 .brace_l => "{",
@@ -148,6 +141,7 @@ pub const Token = struct {
                 .plus => "+",
                 .minus => "-",
                 .divide => "/",
+                .mod => "%",
                 .less => "<",
                 .greater => ">",
                 .less_or_equal => "-=",
@@ -157,15 +151,11 @@ pub const Token = struct {
                 .reference => "&",
                 .optional => "?",
                 .range => "..",
-                .arrow => "->",
                 .plus_assign => "+=",
                 .minus_assign => "-=",
                 .multiply_assign => "*=",
                 .divide_assign => "/=",
-                .bitwise_xor => "^",
-                .bitwise_not => "~",
-                .shift_left => "<<",
-                .shift_right => ">>",
+                .mod_assign => "%=",
                 else => "Invalid",
             };
         }
@@ -191,11 +181,257 @@ pub const Lexer = struct {
 
     pub fn next(self: *Lexer) Error!Token {
         self.skip();
+
+        if (self.index >= self.source.len) {
+            //end of file token
+            return Token{ .tag = .eof, .lexeme = self.source[self.source.len..self.source.len], .line = self.line, .col = self.col };
+        }
+
+        const start = self.index;
+        const start_col = self.col;
+        const start_line = self.line;
+        const char = self.source[start];
+        switch (char) {
+            '(' => {
+                self.advance();
+                return Token{ .tag = .paren_l, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+            },
+            ')' => {
+                self.advance();
+                return Token{ .tag = .paren_r, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+            },
+            '{' => {
+                self.advance();
+                return Token{ .tag = .brace_l, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+            },
+            '}' => {
+                self.advance();
+                return Token{ .tag = .brace_r, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+            },
+            '[' => {
+                self.advance();
+                return Token{ .tag = .bracket_l, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+            },
+            ']' => {
+                self.advance();
+                return Token{ .tag = .bracket_r, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+            },
+            ',' => {
+                self.advance();
+                return Token{ .tag = .comma, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+            },
+            ':' => {
+                self.advance();
+                return Token{ .tag = .colon, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+            },
+            ';' => {
+                self.advance();
+                return Token{ .tag = .semicolon, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+            },
+            '|' => {
+                self.advance();
+                return Token{ .tag = .pipe, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+            },
+
+            '=' => {
+                self.advance();
+                if (self.index < self.source.len and self.source[self.index] == '=') {
+                    self.advance();
+                    return Token{ .tag = .equals, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+                }
+                return Token{ .tag = .assign, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+            },
+            '!' => {
+                self.advance();
+                if (self.index < self.source.len and self.source[self.index] == '=') {
+                    self.advance();
+                    return Token{ .tag = .not_equals, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+                }
+                return Token{ .tag = .not, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+            },
+            '*' => {
+                self.advance();
+                if (self.index < self.source.len and self.source[self.index] == '=') {
+                    self.advance();
+                    return Token{ .tag = .multiply_assign, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+                }
+                return Token{ .tag = .star, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+            },
+            '+' => {
+                self.advance();
+                if (self.index < self.source.len and self.source[self.index] == '=') {
+                    self.advance();
+                    return Token{ .tag = .plus_assign, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+                }
+                return Token{ .tag = .plus, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+            },
+            '-' => {
+                self.advance();
+                if (self.index < self.source.len and self.source[self.index] == '=') {
+                    self.advance();
+                    return Token{ .tag = .minus_assign, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+                }
+                return Token{ .tag = .minus, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+            },
+            '/' => {
+                self.advance();
+                if (self.index < self.source.len and self.source[self.index] == '=') {
+                    self.advance();
+                    return Token{ .tag = .divide_assign, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+                }
+                return Token{ .tag = .divide, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+            },
+            '%' => {
+                self.advance();
+                if (self.index < self.source.len and self.source[self.index] == '=') {
+                    self.advance();
+                    return Token{ .tag = .mod_assign, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+                }
+                return Token{ .tag = .mod, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+            },
+            '<' => {
+                self.advance();
+                if (self.index < self.source.len and self.source[self.index] == '=') {
+                    self.advance();
+                    return Token{ .tag = .less_or_equal, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+                }
+                return Token{ .tag = .less, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+            },
+            '>' => {
+                self.advance();
+                if (self.index < self.source.len and self.source[self.index] == '=') {
+                    self.advance();
+                    return Token{ .tag = .greater_or_equal, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+                }
+                return Token{ .tag = .greater, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+            },
+            '&' => {
+                self.advance();
+                return Token{ .tag = .reference, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+            },
+            '?' => {
+                self.advance();
+                return Token{ .tag = .optional, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+            },
+            '.' => {
+                self.advance();
+                if (self.index < self.source.len and self.source[self.index] == '.') {
+                    self.advance();
+                    return Token{ .tag = .range, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+                }
+                return Token{ .tag = .dot, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+            },
+
+            '"' => { //string literal
+                const lit_start = self.index;
+                self.advance();
+
+                while (self.index < self.source.len and self.source[self.index] != '"') {
+                    if (self.source[self.index] == '\\' and self.index + 1 < self.source.len) {
+                        self.advance();
+                        if (self.source[self.index] == '\n') {
+                            self.line += 1;
+                            self.col = 1;
+                        }
+                        self.advance();
+                        continue;
+                    }
+                    if (self.source[self.index] == '\n') {
+                        self.line += 1;
+                        self.col = 1;
+                    }
+                    self.advance();
+                }
+                var lexeme: []u8 = undefined;
+
+                if (self.index == self.source.len) {
+                    lexeme = self.source[lit_start..self.index];
+                } else {
+                    lexeme = self.source[lit_start .. self.index + 1]; //include closing quote
+                }
+
+                defer self.advance();
+
+                return Token{ .tag = .literal_string, .lexeme = lexeme, .line = start_line, .col = start_col };
+            },
+            '\'' => { //char literal
+                const lit_start = self.index;
+                self.advance();
+
+                while (self.index < self.source.len and self.source[self.index] != '\'') {
+                    if (self.source[self.index] == '\\' and self.index + 1 < self.source.len) {
+                        self.advance();
+                        if (self.source[self.index] == '\n') {
+                            self.line += 1;
+                            self.col = 1;
+                        }
+                        self.advance();
+                        continue;
+                    }
+                    if (self.source[self.index] == '\n') {
+                        self.line += 1;
+                        self.col = 1;
+                    }
+                    self.advance();
+                }
+                var lexeme: []u8 = undefined;
+
+                if (self.index == self.source.len) {
+                    lexeme = self.source[lit_start..self.index];
+                } else {
+                    lexeme = self.source[lit_start .. self.index + 1]; //include closing quote
+                }
+
+                defer self.advance();
+
+                return Token{ .tag = .literal_char, .lexeme = lexeme, .line = start_line, .col = start_col };
+            },
+            '0'...'9' => { //number literal
+                const lit_start = self.index;
+                while (self.index < self.source.len and isNumeric(self.source[self.index])) {
+                    self.advance();
+                }
+
+                //check if next char is dot, disallow .. since that is a range
+                if (self.index < self.source.len and self.source[self.index] == '.' and self.index + 1 < self.source.len and self.source[self.index + 1] != '.') {
+                    self.advance();
+                    while (self.index < self.source.len and isNumeric(self.source[self.index])) {
+                        self.advance();
+                    }
+
+                    const lexeme = self.source[lit_start..self.index];
+                    return Token{ .tag = .literal_float, .lexeme = lexeme, .line = start_line, .col = start_col };
+                } else {
+                    const lexeme = self.source[lit_start..self.index];
+                    return Token{ .tag = .literal_int, .lexeme = lexeme, .line = start_line, .col = start_col };
+                }
+            },
+            'A'...'Z', 'a'...'z', '_' => { //identifier or keyword
+                const lit_start = self.index;
+                while (self.index < self.source.len and isIdentifierValid(self.source[self.index])) {
+                    self.advance();
+                }
+                const lexeme = self.source[lit_start..self.index];
+
+                const tag = try tree.tree.getKeyword(lexeme) catch {
+                    //identifier fallback if lexeme is not valid keyword
+                    return Token{ .tag = .identifier, .lexeme = lexeme, .line = start_line, .col = start_col };
+                };
+
+                return Token{ .tag = tag, .lexeme = lexeme, .line = start_line, .col = start_col };
+            },
+            else => {
+                self.advance();
+                return Token{ .tag = .invalid, .lexeme = self.source[start..self.index], .line = start_line, .col = start_col };
+            },
+        }
     }
 
     fn advance(self: *Lexer) void {
-        self.index += 1;
-        self.col += 1;
+        if (self.index < self.source.len) {
+            self.index += 1;
+            self.col += 1;
+        }
     }
 
     /// Skip whitespace and comments.
@@ -229,43 +465,11 @@ pub const Lexer = struct {
                         self.col = 1;
                         self.index += 1;
                     }
+                    break;
                 },
                 else => break,
             }
         }
-    }
-
-    /// Expect a token, if expectation is not met, terminates
-    /// and outputs an error message to the terminal.
-    fn expect(self: *Lexer, tag: Token.Tag) Error!void {
-        const token = self.next() catch |e| {
-            err.throw(.{
-                .msg = getErrMsg(e),
-                .source = self.source,
-                .line = self.line,
-                .loc = self.index,
-                .col = self.col,
-            });
-            return e;
-        };
-
-        if (token.tag != tag) {
-            err.throw(.{
-                .msg = getErrMsg(Error.UnexpectedToken),
-                .detail = self.allocator.print("Expected Token: '{s}', Found '{s}' Instead.", .{ tag.getLabel(), token.tag.getLabel() }),
-                .source = self.source,
-                .lexeme = token.lexeme,
-                .line = self.line,
-                .loc = self.index,
-            }) catch {
-                err.throw(.{
-                    .msg = getErrMsg(Error.OutOfMemory),
-                });
-                return Error.OutOfMemory;
-            };
-            return Error.UnexpectedToken;
-        }
-        self.advance();
     }
 };
 
@@ -273,6 +477,13 @@ pub fn getErrMsg(e: Error) []const u8 {
     return switch (e) {
         Error.UnexpectedToken => "Unexpected Token",
         Error.OutOfMemory => "Out Of Memory",
-        Error.UnexpectedToken => "Unexpected Token",
     };
+}
+
+inline fn isNumeric(char: u8) bool {
+    return char >= '0' and char <= '9';
+}
+
+inline fn isIdentifierValid(char: u8) bool {
+    return (char >= 'A' and char <= 'Z') or (char >= 'a' and char <= 'z') or (char >= '0' and char <= '9') or char == '_';
 }

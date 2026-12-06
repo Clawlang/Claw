@@ -101,7 +101,7 @@ pub fn main(init: std.process.Init) !u8 {
 
         _ = try file.readPositionalAll(init.io, buf, 0);
 
-        const b = try clon.parse(buf, allocator);
+        var b = try clon.parse(buf, allocator);
         if (b.find("sources")) |sources| {
             switch (sources.value) {
                 .array => |arr| {
