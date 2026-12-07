@@ -30,14 +30,14 @@ pub comptime fn FmtBuilder(comptime str: u8[], T: type, allocator: alias = Defau
             if(T.fields[arg_idx] is u8[]) {
               try data.append({ .run = arg_idx });
               arg_idx += 1;
-            } else throw error{ .msg = "Format Error", .detail = formatString("Index: %d -> Type does not conform to u8[]", { arg_idx }) };
+            } else throw error{ .msg = "Format Error", .detail = fmtString("Index: %d -> Type does not conform to u8[]", { arg_idx }) };
           },
           'd': {
             if(arg_idx >= T.fields.len) throw error{ .msg = "Format Error", .detail = "Too few fields in argument type." };
             if(T.fields[arg_idx] is anyint or T.fields[arg_idx] is anyfloat) {
               try data.append({ .run = arg_idx });
               arg_idx += 1;
-            } else throw error{ .msg = "Format Error", .detail = formatString("Index: %d -> Type does not conform to any number type", { arg_idx }) };
+            } else throw error{ .msg = "Format Error", .detail = fmtString("Index: %d -> Type does not conform to any number type", { arg_idx }) };
           },
           '?': {
             try data.append({ .run = arg_idx });
@@ -85,7 +85,7 @@ pub comptime fn FmtBuilder(comptime str: u8[], T: type, allocator: alias = Defau
 }
 
 # Formats a compile time string with given args.
-pub fn formatString(comptime str: u8[], args: any = {}, allocator: alias = DefaultAllocator) u8[] {
+pub fn fmtString(comptime str: u8[], args: any = {}, allocator: alias = DefaultAllocator) u8[] {
   comptime var builder = FmtBuilder(str, args.type, allocator);
 
   return try builder.fmt(args);
@@ -93,25 +93,25 @@ pub fn formatString(comptime str: u8[], args: any = {}, allocator: alias = Defau
 
 # Converts supported types to a string.
 # Supports aliases of: u8[], anyint, anyfloat
-pub fn stringify(arg: any, allocator: alias = DefaultAllocator) u8[] {
-  if(arg is u8[]) |str| {
+pub fn convert(arg: any, allocator: alias = DefaultAllocator) u8[] {
+  comptime if(arg is u8[]) |str| {
     return str;
   } else if(arg is anyint) |i| {
-    return try stringifyInt(i, allocator);
+    return try convertInt(i, allocator);
   } else if(arg is anyfloat) |f| {
-    return try stringifyFloat(f, allocator);
+    return try convertFloat(f, allocator);
   } else if(arg is enum) |e| {
-    return try stringifyEnum(e, allocator);
-  } else throw error{ .msg = "Format Error", .detail = formatString("%s cannot be stringified.", { arg.type.name }) };
+    return try convertEnum(e, allocator);
+  } else throw error{ .msg = "Format Error", .detail = fmtString("%s cannot be stringified.", { arg.type.name }) };
 }
 
 # Converts an anyint conforming value to a string.
-pub fn stringifyInt(value: anyint, allocator: alias = DefaultAllocator) u8[] {
+pub fn convertInt(value: anyint, allocator: alias = DefaultAllocator) u8[] {
   var str: std.str.String = .init("", allocator);
 
   if(value == 0) {
     str.append("0");
-    return str;
+    return str as u8[];
   }
 
   var num = std.math.abs(value);
