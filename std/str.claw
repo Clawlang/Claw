@@ -4,53 +4,106 @@
 
 import build;
 
-const DefaultAllocator = build.target.DefaultAllocator;
+type DefaultAllocator = build.target.DefaultAllocator;
 
 # alias type of u8[], stores an allocator to make
 # changes seamlessly
-type String = alias u8[] {
-  allocator: alias std.mem.Allocator,
+type String = alias u8 mut[] {
+  allocator: alias std.mem.allocator,
 
   # Initializes a string instance.
   # Must be passed a starting value.
   # Can optionally be passed an allocator type.
   # @throws `std.error.outOfMemory` error.
-  fn init(value: u8[], allocator: alias = DefaultAllocator) String {
+  fn init(value: u8[] = "", allocator: alias = DefaultAllocator) String {
     var ret = String{ .allocator = allocator, .len = value.len };
     var copy = try allocator.alloc(u8, value.len);
     errdefer allocator.free(copy);
 
-    copy[0..] = value[0..];
+    copy[..] = value[..];
 
     ret.ptr = copy.ptr;
     return ret;
   }
 
   # Frees a string instance.
-  fn |self| deinit() void {
-    self.allocator.free(self.ptr);
+  fn |self: mut| deinit() void {
+    self.allocator.free(self);
+  }
+
+  # Updates all characters in the string to
+  # be lower case.
+  fn |self: mut| toLower() void {
+    for(self, ..) |ch, i| {
+      if(ch <= 'Z' and ch >= 'A') {
+        self[i] = ch + ('a' - 'A');
+      }
+    }
+  }
+
+  # Updates all characters in the string to
+  # be upper case.
+  fn |self: mut| toUpper() void {
+    for(self, ..) |ch, i| {
+      if(ch <= 'z' and ch >= 'a') {
+        self[i] = ch - ('a' - 'A');
+      }
+    }
+  }
+
+  # Appends `str` to the end of `self`.
+  # @throws `std.error.outOfMemory` error.
+  fn |self: mut| append(str: u8[]) void {
+    var ret = try self.allocator.alloc(u8, self.len + str.len);
+    errdefer allocator.free(ret);
+
+    ret[..self.len - 1] = self[..];
+    ret[self.len..] = str[..];
+
+    allocator.free(self);
+    self.ptr = ret.ptr;
+    self.len = ret.len;
+  }
+
+  # Inserts `char` into position `index`.
+  # @throws `std.error.outOfMemory` error.
+  fn |self: mut| insert(char: u8, index: usize) void {
+    var ret = try self.allocator.alloc(u8, self.len + 1);
+    errdefer allocator.free(ret);
+
+    ret[..index] = self[..index];
+    ret[index] = char;
+    ret[index + 1..self.len + 1] = self[index..];
+
+    allocator.free(self);
+    self.ptr = ret.ptr;
+    self.len = ret.len;
+  }
+
+  # Reverses order of the string.
+  fn |self: mut| reverse() void {
+    if(self.len <= 1) {
+      return;
+    }
+
+    for(0..self.len / 2) |i| {
+      var front = self[i];
+
+      var back_idx = self.len - 1 - i;
+      var back = self[back_idx];
+
+      self[i] = back;
+      self[back_idx] = front;
+    }
   }
 
   # Checks if two strings equal each other in value
   fn |self| equals(str: u8[]) bool {
     if(self.len != str.len) return false;
-    for(self, 0..) |ch, i| {
+    for(self, ..) |ch, i| {
       if(ch != str[i]) return false;
     }
     return true;
-  }
-
-  # Appends `str` to the end of `self`.
-  # @throws `std.error.outOfMemory` error.
-  fn |self| append(str: u8[]) void {
-    var ret = try self.allocator.alloc(u8, self.len + str.len);
-    errdefer allocator.free(ret);
-
-    ret[0..self.len - 1] = self[0..];
-    ret[self.len..] = str[0..];
-
-    allocator.free(self.ptr);
-    self.ptr = ret.ptr;
   }
 
   # Duplicates a string into a new struct with
@@ -67,26 +120,6 @@ type String = alias u8[] {
   # @throws `std.error.outOfMemory` error.
   fn |self| substring(start: usize, end: usize) String {
     return try String.init(self[start..end - 1], self.allocator);
-  }
-
-  # Updates all characters in the string to
-  # be lower case.
-  fn |self| toLower() void {
-    for(self, 0..) |ch, i| {
-      if(ch <= 'Z' and ch >= 'A') {
-        self[i] = ch + ('a' - 'A');
-      }
-    }
-  }
-
-  # Updates all characters in the string to
-  # be upper case.
-  fn |self| toUpper() void {
-    for(self, 0..) |ch, i| {
-      if(ch <= 'z' and ch >= 'a') {
-        self[i] = ch - ('a' - 'A');
-      }
-    }
   }
   
   # Checks if the string contains `substring`.

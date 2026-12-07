@@ -4,29 +4,29 @@
 type Allocator = struct {
   # Allocates a slice of type `T` with len `count`.
   # @throws `std.err.outOfMemory` error.
-  fn |self| alloc(T: type, count: usize) T[];
+  fn |self| alloc(T: type, count: usize) T mut[];
   # Frees a slice of heap allocated data.
-  fn |self| free(data: any[]) void; 
+  fn |self| free(data: any mut[]) void; 
 
   # Allocates an instance of the `T` type.
   # @throws `std.err.outOfMemory` error.
-  fn |self| create(T: type) T*;
+  fn |self| create(T: type) T mut*;
   # Frees an instance of any type.
-  fn |self| destroy(data: any*) void;
+  fn |self| destroy(data: any mut*) void;
 };
 
 # Interface for holding functions for runtime generics.
 # Uses a base interface to generate a layout at comptime.
 pub fn VTable(Interface: type) type {
-  const Layout = VTableLayout(Interface);
+  comptime var Layout = VTableLayout(Interface);
 
   return struct {
-    context: opaque*,
-    table: Layout*,
+    context: opaque mut*,
+    table: Layout mut*,
 
     # Initializes a vtable instance from any type that conforms
     # To the VTable interface type.
-    fn init(instance: Interface*) VTable(Interface) {
+    fn init(instance: Interface mut*) VTable(Interface) {
       return {
         .context: instance as opaque*,
         .table: &CreateVTable(Interface, instance.type),
@@ -62,7 +62,7 @@ comptime fn CreateVTable(InterfaceType: type, InstanceType: type) VTableLayout(I
   var table: VTableLayout(InterfaceType);
 
   for(InterfaceType.methods) |method| {
-    const func = std.compile.getFunction(InstanceType, method.name);
+    comptime var func = std.compile.getFunction(InstanceType, method.name);
     std.compile.setField(&table, method.name, func);
   }
 
