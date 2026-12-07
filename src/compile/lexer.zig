@@ -478,6 +478,7 @@ pub const Lexer = struct {
                             self.index += 1;
                         }
                     }
+                    break;
                 },
                 else => break,
             }

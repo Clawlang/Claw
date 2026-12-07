@@ -175,6 +175,9 @@ pub fn compile(init: std.process.Init, sources: *std.ArrayList([]const u8)) u8 {
             switch(tag) {
                 .identifier => std.debug.print("{s}", .{cur.lexeme}),
                 .literal_string => std.debug.print("{s}", .{cur.lexeme}),
+                .literal_char => std.debug.print("{s}", .{cur.lexeme}),
+                .literal_int => std.debug.print("{s}", .{cur.lexeme}),
+                .literal_bool => std.debug.print("{s}", .{cur.lexeme}),
                 else => std.debug.print("{s}", .{tag.getLabel()}),
             }
 
