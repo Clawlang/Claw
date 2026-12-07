@@ -11,6 +11,9 @@ pub fn main(init: std.process.Init) !u8 {
     const io = init.io;
     const allocator = init.arena.allocator();
 
+    var clock = std.Io.Clock.awake;
+    const start_time = clock.now(io);
+
     const params = comptime clap.parseParamsComptime(
         \\-h, --help                Display help and exit.
         \\-o, --output <FILE>       Specify output binary path.
@@ -132,7 +135,12 @@ pub fn main(init: std.process.Init) !u8 {
     const e = compile(init, &sources);
     if (e != 0) return e;
 
-    std.debug.print("Compilation Complete!\n", .{});
+    const elapsed_ns: u96 = @intCast(start_time.untilNow(io, clock).nanoseconds);
+    const total_ms = @divFloor(elapsed_ns, std.time.ns_per_ms);
+    const secs = @divFloor(total_ms, std.time.ms_per_s);
+    const ms = @mod(total_ms, std.time.ms_per_s);
+
+    std.debug.print("Compilation complete in {}.{:0>3}s\n", .{ secs, ms });
     return 0;
 }
 
@@ -151,18 +159,18 @@ pub fn compile(init: std.process.Init, sources: *std.ArrayList([]const u8)) u8 {
         defer file.close(io);
 
         const len = file.length(io) catch {
-            err.throw(.{.msg = "Length Error"});
+            err.throw(.{ .msg = "Length Error" });
             return 1;
         };
         // use gpa since we dont want to hold the buffer in ram
         // for all of runtime
         const buf = init.gpa.alloc(u8, len) catch {
-            err.throw(.{.msg = "Out Of Memory Error"});
+            err.throw(.{ .msg = "Out Of Memory Error" });
             return 1;
         };
         defer init.gpa.free(buf);
 
-        _ = file.readPositionalAll(io, buf, 0) catch err.throw(.{.msg = "Read Positional Error"});
+        _ = file.readPositionalAll(io, buf, 0) catch err.throw(.{ .msg = "Read Positional Error" });
 
         var lex = lexer.Lexer.init(buf, allocator);
         var cur = lex.next() catch |e| {
@@ -172,7 +180,7 @@ pub fn compile(init: std.process.Init, sources: *std.ArrayList([]const u8)) u8 {
 
         while (cur.tag != .eof) {
             const tag = cur.tag;
-            switch(tag) {
+            switch (tag) {
                 .identifier => std.debug.print("{s}", .{cur.lexeme}),
                 .literal_string => std.debug.print("{s}", .{cur.lexeme}),
                 .literal_char => std.debug.print("{s}", .{cur.lexeme}),
@@ -193,7 +201,7 @@ pub fn compile(init: std.process.Init, sources: *std.ArrayList([]const u8)) u8 {
                 return 1;
             };
 
-            if(newline and cur.tag != .semicolon) {
+            if (newline and cur.tag != .semicolon) {
                 std.debug.print("\n", .{});
             }
         }
