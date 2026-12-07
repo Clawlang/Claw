@@ -1,7 +1,7 @@
 # std module for formatting data
 import build;
 
-const DefaultAllocator = build.target.DefaultAllocator;
+type DefaultAllocator = build.target.DefaultAllocator;
 
 # Comptime builder to format strings
 pub comptime fn FmtBuilder(comptime str: u8[], T: type, allocator: alias = DefaultAllocator) type {
@@ -15,14 +15,14 @@ pub comptime fn FmtBuilder(comptime str: u8[], T: type, allocator: alias = Defau
   var str_start: usize = 0;
 
   while(var i = usize{0} < str.len) : {i += 1} {
-    const char = str[i];
+    var char = str[i];
     switch(char) {
       '%': {
         try data.append({ .comp = str[str_start..i] });
 
         i += 1;
         if(i >= str.len) throw error{ .msg = "Format Error", .detail = "Format specifier '%' found in last index." };
-        const f = str[i];
+        var f = str[i];
 
         switch(f) {
           's': {
@@ -34,7 +34,7 @@ pub comptime fn FmtBuilder(comptime str: u8[], T: type, allocator: alias = Defau
           },
           'd': {
             if(arg_idx >= T.fields.len) throw error{ .msg = "Format Error", .detail = "Too few fields in argument type." };
-            if(T.fields[arg_idx] is int or T.fields[arg_idx] is float) {
+            if(T.fields[arg_idx] is anyint or T.fields[arg_idx] is anyfloat) {
               try data.append({ .run = arg_idx });
               arg_idx += 1;
             } else throw error{ .msg = "Format Error", .detail = formatString("Index: %d -> Type does not conform to any number type", { arg_idx }) };
@@ -84,21 +84,43 @@ pub comptime fn FmtBuilder(comptime str: u8[], T: type, allocator: alias = Defau
   };
 }
 
-# Parses supported types to a string.
-# Supports aliases of: u8[], int, float
-pub fn parse(arg: any) u8[] {
-  if(arg is u8[]) |str| {
-    return str;
-  } else if(arg is int) |i| {
-    return try parseInt(i);
-  } else if(arg is float) |f| {
-    return try parseFloat(f);
-  } else throw error{ .msg = "Format Error", .detail = formatString("%s cannot be parsed.", { arg.type.name }) };
-}
-
 # Formats a compile time string with given args.
 pub fn formatString(comptime str: u8[], args: any = {}, allocator: alias = DefaultAllocator) u8[] {
-  const builder = FmtBuilder(str, args.type, allocator);
+  comptime var builder = FmtBuilder(str, args.type, allocator);
 
   return try builder.fmt(args);
+}
+
+# Converts supported types to a string.
+# Supports aliases of: u8[], anyint, anyfloat
+pub fn stringify(arg: any, allocator: alias = DefaultAllocator) u8[] {
+  if(arg is u8[]) |str| {
+    return str;
+  } else if(arg is anyint) |i| {
+    return try stringifyInt(i, allocator);
+  } else if(arg is anyfloat) |f| {
+    return try stringifyFloat(f, allocator);
+  } else if(arg is enum) |e| {
+    return try stringifyEnum(e, allocator);
+  } else throw error{ .msg = "Format Error", .detail = formatString("%s cannot be stringified.", { arg.type.name }) };
+}
+
+# Converts an anyint conforming value to a string.
+pub fn stringifyInt(value: anyint, allocator: alias = DefaultAllocator) u8[] {
+  var str: std.str.String = .init("", allocator);
+
+  if(value == 0) {
+    str.append("0");
+    return str;
+  }
+
+  var num = std.math.abs(value);
+  while(num > 0) : { num /= 10 } {
+    try str.append('0' + num % 10);
+  }
+
+  if(value < 0) try str.append('-');
+
+  try str.reverse();
+  return str as u8[];
 }
