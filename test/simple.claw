@@ -1,0 +1,12 @@
+// Comment test
+import std;
+
+type T = struct {
+  val: u32,
+  val2: u64,
+}
+
+pub fn main() void {
+  std.out.println("Hello World!");
+  throw { msg: "test exception" };
+}

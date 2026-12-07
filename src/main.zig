@@ -88,12 +88,12 @@ pub fn main(init: std.process.Init) !u8 {
     };
     defer file.close(io);
 
+    var sources = std.ArrayList([]const u8).empty;
+    defer sources.deinit(allocator);
+
     //start compiler process here.
     if (res.args.direct != 0) {
-        var sources = std.ArrayList([]const u8).empty;
-
         try sources.append(allocator, srcPath);
-        try compile(init, &sources);
     } else {
         const len = try file.length(io);
         const buf = try allocator.alloc(u8, len);
@@ -102,13 +102,13 @@ pub fn main(init: std.process.Init) !u8 {
         _ = try file.readPositionalAll(init.io, buf, 0);
 
         var b = try clon.parse(buf, allocator);
-        if (b.find("sources")) |sources| {
-            switch (sources.value) {
+        if (b.find("sources")) |sourceList| {
+            switch (sourceList.value) {
                 .array => |arr| {
                     for (arr.items) |s| {
                         switch (s) {
-                            .string => {
-                                //unimplemented
+                            .string => |path| {
+                                try sources.append(allocator, path);
                             },
                             else => err.throw(.{
                                 .msg = "Invalid Project Clon",
@@ -129,24 +129,72 @@ pub fn main(init: std.process.Init) !u8 {
             });
         }
     }
+    const e = compile(init, &sources);
+    if (e != 0) return e;
 
     std.debug.print("Compilation Complete!\n", .{});
     return 0;
 }
 
-pub fn compile(init: std.process.Init, sources: *std.ArrayList([]const u8)) !void {
+pub fn compile(init: std.process.Init, sources: *std.ArrayList([]const u8)) u8 {
     for (sources.items) |path| {
         const allocator = init.arena.allocator();
-        var file = try std.Io.Dir.cwd().openFile(init.io, path, .{});
-        defer file.close(init.io);
+        const io = init.io;
 
-        const len = try file.length(init.io);
+        var file = std.Io.Dir.cwd().openFile(io, path, .{}) catch |e| switch (e) {
+            std.Io.File.OpenError.FileNotFound => {
+                err.throw(.{ .msg = "Provided target file does not exist." });
+                return 1;
+            },
+            else => return 1,
+        };
+        defer file.close(io);
+
+        const len = file.length(io) catch {
+            err.throw(.{.msg = "Length Error"});
+            return 1;
+        };
         // use gpa since we dont want to hold the buffer in ram
         // for all of runtime
-        const buf = try init.gpa.alloc(u8, len);
+        const buf = init.gpa.alloc(u8, len) catch {
+            err.throw(.{.msg = "Out Of Memory Error"});
+            return 1;
+        };
         defer init.gpa.free(buf);
 
-        _ = try file.readPositionalAll(init.io, buf, 0);
-        _ = allocator;
+        _ = file.readPositionalAll(io, buf, 0) catch err.throw(.{.msg = "Read Positional Error"});
+
+        var lex = lexer.Lexer.init(buf, allocator);
+        var cur = lex.next() catch |e| {
+            err.throw(.{ .msg = lexer.getErrMsg(e) });
+            return 1;
+        };
+
+        while (cur.tag != .eof) {
+            const tag = cur.tag;
+            switch(tag) {
+                .identifier => std.debug.print("{s}", .{cur.lexeme}),
+                .literal_string => std.debug.print("{s}", .{cur.lexeme}),
+                else => std.debug.print("{s}", .{tag.getLabel()}),
+            }
+
+            var newline = false;
+            if (tag == .brace_r or tag == .semicolon) {
+                newline = true;
+            } else {
+                std.debug.print(" ", .{});
+            }
+
+            cur = lex.next() catch |e| {
+                err.throw(.{ .msg = lexer.getErrMsg(e) });
+                return 1;
+            };
+
+            if(newline and cur.tag != .semicolon) {
+                std.debug.print("\n", .{});
+            }
+        }
     }
+
+    return 0;
 }

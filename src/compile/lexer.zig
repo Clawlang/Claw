@@ -4,9 +4,8 @@ const tree = @import("lexertree.zig");
 const err = @import("../err.zig");
 
 pub const Error = error{
-    UnknownKeyword,
     OutOfMemory,
-    UnexpectedToken,
+    UnknownKeyword,
 };
 
 /// Stores a token tag and the lexeme it represents.
@@ -24,7 +23,7 @@ pub const Token = struct {
         identifier,
 
         //literals
-        literal_integer,
+        literal_int,
         literal_float,
         literal_char,
         literal_string,
@@ -99,7 +98,7 @@ pub const Token = struct {
             return switch (self) {
                 .eof => "End Of File",
                 .identifier => "Identifier",
-                .literal_integer => "Integer Literal",
+                .literal_int => "Integer Literal",
                 .literal_char => "Char Literal",
                 .literal_string => "String Literal",
                 .literal_bool => "Boolean Literal",
@@ -419,7 +418,7 @@ pub const Lexer = struct {
                 }
                 const lexeme = self.source[lit_start..self.index];
 
-                const tag = try tree.tree.getKeyword(lexeme) catch {
+                const tag = tree.tree.getKeyword(lexeme) catch {
                     //identifier fallback if lexeme is not valid keyword
                     return Token{ .tag = .identifier, .lexeme = lexeme, .line = start_line, .col = start_col };
                 };
@@ -459,23 +458,26 @@ pub const Lexer = struct {
                 },
 
                 '#' => {
-                    while (self.source[self.index] != '\n') {
+                    while (self.index < self.source.len and self.source[self.index] != '\n') {
                         self.advance();
                     }
-                    self.line += 1;
-                    self.col = 1;
-                    self.index += 1;
-                },
-                '/' => {
-                    if (self.source[self.index + 1] == '/') {
-                        while (self.source[self.index] != '\n') {
-                            self.advance();
-                        }
+                    if (self.index < self.source.len) {
                         self.line += 1;
                         self.col = 1;
                         self.index += 1;
                     }
-                    break;
+                },
+                '/' => {
+                    if (self.source[self.index + 1] == '/') {
+                        while (self.index < self.source.len and self.source[self.index] != '\n') {
+                            self.advance();
+                        }
+                        if (self.index < self.source.len) {
+                            self.line += 1;
+                            self.col = 1;
+                            self.index += 1;
+                        }
+                    }
                 },
                 else => break,
             }
@@ -485,8 +487,8 @@ pub const Lexer = struct {
 
 pub fn getErrMsg(e: Error) []const u8 {
     return switch (e) {
-        Error.UnexpectedToken => "Unexpected Token",
         Error.OutOfMemory => "Out Of Memory",
+        Error.UnknownKeyword => "Unknown Keyword",
     };
 }
 
