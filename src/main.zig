@@ -18,13 +18,11 @@ pub fn main(init: std.process.Init) !u8 {
         \\-h, --help                Display help and exit.
         \\-o, --output <FILE>       Specify output binary path.
         \\-t, --target <str>        Specify target os and instruction set. Defaults to 'native'.
-        \\-r, --release <str>       Specify target release mode. Defaults to 'Debug'.
+        \\-r, --release <str>       Specify target release mode. Defaults to 'debug'.
         \\    --list-targets        Lists all available compilation targets.
         \\    --list-release        Lists available release modes. (optimization targets)
         \\    --print-ast           Dump the abstract syntax tree to stdout.
         \\    --direct              Point directly to a .claw file.
-        \\    --clawc               Enable the c compiler and link libc. 
-        \\    --clawcpp             Enable the c++ compiler and link libcpp.
         \\<FILE>                    The input .clon project file.
     );
 
@@ -70,6 +68,7 @@ pub fn main(init: std.process.Init) !u8 {
     }
 
     if (@field(res.args, "list-targets") != 0) {
+        std.debug.print("", .{});
         return 0;
     }
 
@@ -111,7 +110,15 @@ pub fn main(init: std.process.Init) !u8 {
                     for (arr.items) |s| {
                         switch (s) {
                             .string => |path| {
-                                try sources.append(allocator, path);
+                                var paths = parsePaths(init, path);
+                                defer paths.deinit(init.arena.allocator());
+
+                                for (paths.items) |p| {
+                                    try sources.append(allocator, allocator.dupe(u8, p) catch {
+                                        err.throw(.{ .msg = "Out Of Memory Error" });
+                                        return 1;
+                                    });
+                                }
                             },
                             else => err.throw(.{
                                 .msg = "Invalid Project Clon",
@@ -140,14 +147,16 @@ pub fn main(init: std.process.Init) !u8 {
     const secs = @divFloor(total_ms, std.time.ms_per_s);
     const ms = @mod(total_ms, std.time.ms_per_s);
 
-    std.debug.print("Compilation complete in {}.{:0>3}s\n", .{ secs, ms });
+    std.debug.print("\nCompilation complete in {}.{:0>3}s\n", .{ secs, ms });
     return 0;
 }
 
 pub fn compile(init: std.process.Init, sources: *std.ArrayList([]const u8)) u8 {
+    const allocator = init.arena.allocator();
+    const io = init.io;
+
     for (sources.items) |path| {
-        const allocator = init.arena.allocator();
-        const io = init.io;
+        std.debug.print("\n\nTOKENIZING FILE: {s}\n\n", .{path});
 
         var file = std.Io.Dir.cwd().openFile(io, path, .{}) catch |e| switch (e) {
             std.Io.File.OpenError.FileNotFound => {
@@ -188,24 +197,90 @@ pub fn compile(init: std.process.Init, sources: *std.ArrayList([]const u8)) u8 {
                 .literal_bool => std.debug.print("{s}", .{cur.lexeme}),
                 else => std.debug.print("{s}", .{tag.getLabel()}),
             }
-
-            var newline = false;
-            if (tag == .brace_r or tag == .semicolon) {
-                newline = true;
-            } else {
-                std.debug.print(" ", .{});
-            }
+            std.debug.print(" ", .{});
 
             cur = lex.next() catch |e| {
                 err.throw(.{ .msg = lexer.getErrMsg(e) });
                 return 1;
             };
+        }
 
-            if (newline and cur.tag != .semicolon) {
-                std.debug.print("\n", .{});
+        std.debug.print("\n", .{});
+    }
+    return 0;
+}
+
+pub fn parsePaths(init: std.process.Init, path: []u8) std.ArrayList([]const u8) {
+    const allocator = init.arena.allocator();
+    const io = init.io;
+
+    var arr: std.ArrayList([]const u8) = .empty;
+    errdefer arr.deinit(allocator);
+
+    if (path[path.len - 1] == '*') { //glob
+        if (path.len > 1 and path[path.len - 2] == '*') { //recursive glob
+            const dir = std.Io.Dir.cwd().openDir(io, path[0..(path.len - 2)], .{ .iterate = true }) catch |e| switch (e) {
+                std.Io.Dir.OpenError.FileNotFound => {
+                    err.throw(.{ .msg = "Provided target file does not exist." });
+                    return arr;
+                },
+                else => return arr,
+            };
+            defer dir.close(io);
+
+            var walker = dir.walk(allocator) catch {
+                err.throw(.{ .msg = "Out of Memory" });
+                return arr;
+            };
+            defer walker.deinit();
+
+            while (walker.next(io) catch {
+                err.throw(.{ .msg = "Walker Error" });
+                return arr;
+            }) |entry| {
+                const name = std.mem.concat(allocator, u8, &.{ path[0..(path.len - 2)], entry.path }) catch {
+                    err.throw(.{ .msg = "Out of Memory" });
+                    return arr;
+                };
+
+                if (entry.kind == .file and std.mem.endsWith(u8, name, ".claw")) {
+                    arr.append(allocator, name) catch {
+                        err.throw(.{ .msg = "Out of Memory" });
+                    };
+                }
+            }
+        } else { //non-recursive
+            const dir = std.Io.Dir.cwd().openDir(io, path[0..(path.len - 1)], .{ .iterate = true }) catch |e| switch (e) {
+                std.Io.Dir.OpenError.FileNotFound => {
+                    err.throw(.{ .msg = "Provided target file does not exist." });
+                    return arr;
+                },
+                else => return arr,
+            };
+            defer dir.close(io);
+            var iterator = dir.iterateAssumeFirstIteration();
+
+            while (iterator.next(io) catch {
+                err.throw(.{ .msg = "Iterator Error" });
+                return arr;
+            }) |entry| {
+                const name = std.mem.concat(allocator, u8, &.{ path[0..(path.len - 1)], entry.name }) catch {
+                    err.throw(.{ .msg = "Out of Memory" });
+                    return arr;
+                };
+
+                if (entry.kind == .file and std.mem.endsWith(u8, name, ".claw")) {
+                    arr.append(allocator, name) catch {
+                        err.throw(.{ .msg = "Out of Memory" });
+                    };
+                }
             }
         }
+    } else { //single file
+        arr.append(allocator, path) catch {
+            err.throw(.{ .msg = "Out of Memory" });
+        };
     }
 
-    return 0;
+    return arr;
 }
