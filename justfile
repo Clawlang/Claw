@@ -1,10 +1,8 @@
-release target='native' : (build target "ReleaseSafe")
+build target='native' optimize="Debug":
   @[ -d bin/ ] || mkdir bin/
   @cp zig-out/bin/claw.exe bin/
   @cp -r std/ bin/
   @cp LICENSE bin/
-
-build target='native' optimize="Debug":
   zig build -Dtarget={{target}} -Doptimize={{optimize}}
 
 test *args='': build

@@ -109,8 +109,28 @@ pub fn main(init: std.process.Init) !u8 {
                 .array => |arr| {
                     for (arr.items) |s| {
                         switch (s) {
-                            .string => |path| {
-                                var paths = parsePaths(init, path);
+                            .string => |source| {
+                                const slashIndex = blk: {
+                                    const back = std.mem.lastIndexOf(u8, srcPath, "\\");
+                                    const forward = std.mem.lastIndexOf(u8, srcPath, "/");
+
+                                    if(back == null) {
+                                        if(forward == null) {
+                                            break :blk 0;
+                                        } else {
+                                            break :blk forward.?;
+                                        }
+                                    } else {
+                                        break :blk @max(back.?, forward.?);
+                                    }
+                                };
+                                const source_resolved = std.mem.concat(init.arena.allocator(), u8, &.{
+                                    srcPath[0..slashIndex + 1], source
+                                }) catch {
+                                    err.throw(.{ .msg = "Out Of Memory Error" });
+                                    return 1;
+                                };
+                                var paths = parsePaths(init, source_resolved);
                                 defer paths.deinit(init.arena.allocator());
 
                                 for (paths.items) |p| {
@@ -214,8 +234,11 @@ pub fn parsePaths(init: std.process.Init, path: []u8) std.ArrayList([]const u8) 
     const allocator = init.arena.allocator();
     const io = init.io;
 
+    if (path.len == 0) {
+        err.throw(.{ .msg = "Provided target file is empty string" });
+    }
+
     var arr: std.ArrayList([]const u8) = .empty;
-    errdefer arr.deinit(allocator);
 
     if (path[path.len - 1] == '*') { //glob
         if (path.len > 1 and path[path.len - 2] == '*') { //recursive glob
@@ -238,7 +261,7 @@ pub fn parsePaths(init: std.process.Init, path: []u8) std.ArrayList([]const u8) 
                 err.throw(.{ .msg = "Walker Error" });
                 return arr;
             }) |entry| {
-                const name = std.mem.concat(allocator, u8, &.{ path[0..(path.len - 2)], entry.path }) catch {
+                const name = std.mem.concat(allocator, u8, &.{path[0..(path.len - 2)], entry.path }) catch {
                     err.throw(.{ .msg = "Out of Memory" });
                     return arr;
                 };
