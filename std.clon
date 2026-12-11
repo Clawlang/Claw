@@ -4,7 +4,7 @@
   .requires = [],
 
   .sources = [
-    "std/**",
+    "**",
   ],
 
   .claw_version = "0.0.1",
